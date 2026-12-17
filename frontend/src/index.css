@@ -306,3 +306,8 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: el
   --epr-search-input-bg-color: rgb(var(--subtle));
   --epr-picker-border-color: rgb(var(--line));
 }
+
+/* Celular: puxar/pressionar mensagens sem o iOS selecionar texto ou abrir o menu dele */
+@media (hover: none) {
+  .msg-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
+}

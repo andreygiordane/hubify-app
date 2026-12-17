@@ -72,6 +72,12 @@ app.get('/push/public-key', (req, res) => {
   res.json({ enabled: push.state.enabled, publicKey: push.state.publicKey });
 });
 
+app.post('/push/client-error', pushJson, (req, res) => {
+  const { message, stack } = req.body || {};
+  console.error('[APP] Erro no aparelho:', String(req.headers['user-agent']).slice(0, 80), '|', message, stack || '');
+  res.json({ ok: true });
+});
+
 app.post('/push/subscribe', pushJson, (req, res) => {
   const { uid, subscription } = req.body || {};
   if (!push.subscribe(uid, subscription)) return res.status(400).json({ ok: false });
@@ -511,13 +517,16 @@ io.on('connection', (socket) => {
     }, CALL_RING_MS);
     pendingCalls.set(call.callId, call);
     io.to(userRoom(call.to)).emit('call-incoming', call.invite);
-    if (!userSockets.has(call.to)) {
-      push.send(call.to, {
-        kind: 'call', title: clip(invite.fromName || 'Chamada', 60),
-        body: invite.type === 'audio' ? 'Chamada de voz recebida' : 'Chamada de vídeo recebida',
-        tag: `call:${call.callId}`, url: '/', requireInteraction: true,
-      }, { ttl: Math.round(CALL_RING_MS / 1000), urgency: 'high' }).catch(() => {});
-    }
+    // Push sempre, mesmo com o app "conectado": o celular bloqueado mantém a conexão aberta por
+    // alguns segundos sem tocar nada. Repete enquanto estiver chamando; quem está com o app em foco
+    // não vê (o service worker descarta, exceto no iOS).
+    const ring = () => push.send(call.to, {
+      kind: 'call', title: clip(invite.fromName || 'Chamada', 60),
+      body: invite.type === 'audio' ? 'Chamada de voz recebida' : 'Chamada de vídeo recebida',
+      tag: `call:${call.callId}`, url: '/', requireInteraction: true,
+    }, { ttl: 30, urgency: 'high' }).catch(() => {});
+    ring();
+    [12000, 24000].forEach(ms => setTimeout(() => { if (pendingCalls.get(call.callId) === call) ring(); }, ms));
     console.log(`[CALL] ${call.from} -> ${call.to} (${invite.type}) ${call.callId}`);
     ack(fn, { ok: true, online: userSockets.has(call.to) });
   });

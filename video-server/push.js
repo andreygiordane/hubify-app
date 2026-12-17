@@ -40,7 +40,7 @@ module.exports = function createPush({ dir }) {
     fs.writeFileSync(vapidFile, JSON.stringify(keys), { mode: 0o600 });
     console.log('[PUSH] Chaves VAPID criadas.');
   }
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@hubify.local', keys.publicKey, keys.privateKey);
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', keys.publicKey, keys.privateKey);
   state.enabled = true;
   state.publicKey = keys.publicKey;
 
@@ -94,6 +94,7 @@ module.exports = function createPush({ dir }) {
       } catch (e) {
         // 404/410: o navegador cancelou esta assinatura (app desinstalado, permissão retirada)
         if (e.statusCode === 404 || e.statusCode === 410) { subs.delete(sub.endpoint); persist(); }
+        else console.error(`[PUSH] Falha no envio (${new URL(sub.endpoint).host}): ${e.statusCode || ''} ${e.body || e.message}`);
         return 0;
       }
     }));

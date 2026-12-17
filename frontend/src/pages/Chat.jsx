@@ -4,12 +4,14 @@ import {
   Image as ImageIcon, FileText, Download, X, Plus, FileSpreadsheet, FileCode, FileArchive,
   Bell, BellOff, Pencil, CornerUpLeft, CornerUpRight, Copy, Forward, CheckCircle2, Circle, Smile, Check,
   MoreHorizontal, Mail, Briefcase, UserPlus, Ban, Palette, LogOut, Keyboard, User as UserRound, Users,
-  Clock, AlertCircle, Mic, ArrowUp
+  Clock, AlertCircle, Mic, ArrowUp, Pin
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useChat } from '../context/ChatContext';
 import { useAuth } from '../context/AuthContext';
 import ChatList from '../components/chat/ChatList';
+import MessageSheet from '../components/chat/MessageSheet';
+import { useMessageGestures } from '../hooks/useMessageGestures';
 import VoiceMessage from '../components/chat/VoiceMessage';
 import VoiceRecorder from '../components/chat/VoiceRecorder';
 import EmojiPicker from 'emoji-picker-react';
@@ -58,7 +60,7 @@ export default function Chat() {
     groupInvites, setView, showChatInfo, setShowChatInfo,
     setPreviewDocument, setShowAddMemberModal,
     handleRemoveMember, handleUpdateGroup,
-    handleDeleteMessage, handleEditMessage, handleForwardMessages,
+    handleDeleteMessage, handleEditMessage, handleForwardMessages, updateMessage,
     typingUsers, setTyping, mutedRooms, toggleMuteRoom,
     setRoomToDelete, roomToDelete, handleDeleteRoom, handleAcceptGroup, handleDeclineGroup,
     roomWallpapers, handleUpdateRoomWallpaper, retryMessage
@@ -83,6 +85,7 @@ export default function Chat() {
   const [selectedForwardMessages, setSelectedForwardMessages] = useState([]);
   const [showForwardTargetModal, setShowForwardTargetModal] = useState(false);
   const messageMenuRef = useRef(null);
+  const [sheetId, setSheetId] = useState(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -175,6 +178,7 @@ export default function Chat() {
 
   // Ao trocar de conversa, limpa estados da conversa anterior
   useEffect(() => {
+    setSheetId(null);
     setShowSearch(false);
     setMsgSearchQuery('');
     setReplyingToMessage(null);
@@ -217,6 +221,35 @@ export default function Chat() {
       document.removeEventListener('touchstart', handleClickOutside);
     };
   }, []);
+
+  // Esc: fecha primeiro o que estiver aberto por cima; sem nada aberto, fecha a conversa.
+  // Ouve na fase de captura para enxergar menus e janelas antes que eles mesmos se fechem.
+  useEffect(() => {
+    const onEsc = (e) => {
+      if (e.key !== 'Escape' || e.repeat || e.isComposing || !activeRoomId) return;
+      if (isRecording || replyingToMessage || editingMessage) {
+        if (e.target !== messageInputRef.current && !isRecording) { setReplyingToMessage(null); if (editingMessage) { setEditingMessage(null); setNewMessage(''); } }
+        return;
+      }
+      if (sheetId) return setSheetId(null);
+      if (showEmojiPicker) return setShowEmojiPicker(false);
+      if (showAttachmentMenu) return setShowAttachmentMenu(false);
+      if (showMoreMenu) return setShowMoreMenu(false);
+      if (activeMessageMenuId) return setActiveMessageMenuId(null);
+      if (showForwardTargetModal) return setShowForwardTargetModal(false);
+      if (showWallpaperModal) return setShowWallpaperModal(false);
+      if (roomToDelete) return setRoomToDelete(null);
+      if (showChatInfo) return setShowChatInfo(false);
+      if (isForwardMode) { setIsForwardMode(false); setSelectedForwardMessages([]); return; }
+      if (showSearch) { setShowSearch(false); setMsgSearchQuery(''); return; }
+      // Janelas de fora desta página (busca Ctrl+K, nova conversa, chamada recebida, menu do perfil)
+      if (document.querySelector('.fixed.inset-0, [role="dialog"], [role="menu"], .menu')) return;
+      setSelectedChatMobile(false);
+      setActiveRoomId(null);
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  });
 
   // Campo de texto cresce com o conteúdo (até ~6 linhas)
   useEffect(() => {
@@ -303,8 +336,22 @@ export default function Chat() {
     el.classList.add('msg-highlight');
   };
 
-  const startReply = (msg) => { setReplyingToMessage(msg); setActiveMessageMenuId(null); if (!isTouch()) messageInputRef.current?.focus(); };
+  const startReply = (msg) => { setReplyingToMessage(msg); setActiveMessageMenuId(null); messageInputRef.current?.focus(); };
   const startEdit = (msg) => { setEditingMessage(msg); setNewMessage(msg.text); setActiveMessageMenuId(null); messageInputRef.current?.focus(); };
+
+  const gestures = useMessageGestures({
+    onReply: (msg) => { if (!msg.isDeleted && !isForwardMode) startReply(msg); },
+    onHold: (msg) => { if (!msg.isDeleted && !isForwardMode) { messageInputRef.current?.blur(); setSheetId(msg.id); } },
+  });
+  // Cada pessoa grava a própria chave (r_<id>): reações simultâneas não se sobrescrevem
+  const react = (msg, emoji) => updateMessage(msg.id, { [`r_${user.id}`]: msg[`r_${user.id}`] === emoji ? null : emoji });
+  const togglePin = (msg) => updateMessage(msg.id, { pinnedAt: msg.pinnedAt ? null : Date.now() });
+  const reactionsOf = (msg) => Object.entries(msg).reduce((all, [key, emoji]) => {
+    if (key.startsWith('r_') && emoji) all[emoji] = (all[emoji] || 0) + 1;
+    return all;
+  }, {});
+  const sheetMessage = sheetId ? allMessages.find(m => m.id === sheetId && !m.isDeleted) : null;
+  const pinned = allMessages.filter(m => m.roomId === activeRoomId && m.pinnedAt && !m.isDeleted).sort((a, b) => b.pinnedAt - a.pinnedAt)[0];
 
   const typingOthers = Object.entries(typingUsers[activeRoomId] || {}).filter(([id]) => id !== user?.id);
   const roomPresence = !isGroup && currentRoomInfo ? presenceOf(recipient || currentRoomInfo) : null;
@@ -314,7 +361,7 @@ export default function Chat() {
 
   return (
     <div className="flex-1 flex h-full overflow-hidden bg-surface">
-      <aside className={`w-full md:w-[300px] lg:w-[330px] shrink-0 h-full ${selectedChatMobile ? 'hidden md:flex' : 'flex'}`}>
+      <aside className={`w-full md:w-[300px] lg:w-[330px] shrink-0 h-full ${selectedChatMobile && currentRoomInfo ? 'hidden md:flex' : 'flex'}`}>
         <ChatList
           chatRooms={chatRooms}
           activeRoomId={activeRoomId}
@@ -427,6 +474,14 @@ export default function Chat() {
             </div>
           </header>
 
+          {pinned && (
+            <div className="shrink-0 mx-2 mt-1.5 flex items-center gap-2 rounded-2xl bg-surface shadow-card pl-3 pr-1.5 py-1.5">
+              <Pin className="w-4 h-4 shrink-0 text-ink-2" />
+              <button onClick={() => jumpToMessage(pinned.id)} className="flex-1 min-w-0 text-left text-[13px] text-ink truncate">{pinned.text || pinned.attachment?.name || 'Mensagem fixada'}</button>
+              <button onClick={() => togglePin(pinned)} className="icon-btn w-8 h-8" aria-label="Desafixar"><X className="w-4 h-4" /></button>
+            </div>
+          )}
+
           <div className="flex-1 min-h-0 flex">
             <div className="flex-1 min-w-0 flex flex-col">
               {/* Mensagens */}
@@ -469,12 +524,12 @@ export default function Chat() {
                         )}
                         <div
                           id={`msg-${msg.id}`}
+                          {...gestures(msg)}
                           onClick={() => {
                             if (isForwardMode) toggleForwardSelection(msg.id);
-                            else if (isTouch() && !msg.isDeleted) setActiveMessageMenuId(menuOpen ? null : msg.id);
                           }}
-                          onContextMenu={(e) => { if (!msg.isDeleted && !isForwardMode) { e.preventDefault(); setActiveMessageMenuId(msg.id); } }}
-                          className={`flex items-end gap-2 px-3 md:px-[6%] ${firstOfGroup ? 'mt-3' : 'mt-[3px]'} ${isMine ? 'justify-end' : 'justify-start'} ${selected ? 'bg-brand-soft/60' : ''} ${isForwardMode ? 'cursor-pointer' : ''}`}
+                          onContextMenu={(e) => { if (!msg.isDeleted && !isForwardMode) { e.preventDefault(); if (isTouch()) setSheetId(msg.id); else setActiveMessageMenuId(msg.id); } }}
+                          className={`msg-row flex items-end gap-2 px-3 md:px-[6%] ${firstOfGroup ? 'mt-3' : 'mt-[3px]'} ${isMine ? 'justify-end' : 'justify-start'} ${selected ? 'bg-brand-soft/60' : ''} ${isForwardMode ? 'cursor-pointer' : ''}`}
                         >
                           {isForwardMode && (
                             <span className={`shrink-0 self-center mr-auto ${selected ? 'text-brand' : 'text-ink-3'}`}>
@@ -543,6 +598,7 @@ export default function Chat() {
                             {/* Hora, editada e confirmação de envio/leitura dentro do balão */}
                             <div className="flex items-center justify-end gap-1 mt-0.5 font-mono text-[10px] leading-4 text-chat-meta select-none">
                               {msg.isEdited && !msg.isDeleted && <span>editada</span>}
+                              {msg.pinnedAt && !msg.isDeleted && <Pin className="w-3 h-3" aria-label="Fixada" />}
                               <span>{formatTime(msg.timestamp)}</span>
                               {isMine && !msg.isDeleted && (
                                 msg.status === 'sending' ? <Clock className="w-3 h-3" aria-label="Enviando" />
@@ -551,13 +607,24 @@ export default function Chat() {
                               )}
                             </div>
 
-                            {/* Barra de ações (hover no desktop, toque no celular) */}
+                            {!msg.isDeleted && Object.keys(reactionsOf(msg)).length > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {Object.entries(reactionsOf(msg)).map(([emoji, count]) => (
+                                  <button key={emoji} onClick={(e) => { e.stopPropagation(); react(msg, emoji); }} className={`h-6 px-1.5 rounded-full text-[13px] flex items-center gap-1 bg-black/5 dark:bg-white/10 ${msg[`r_${user.id}`] === emoji ? 'ring-1 ring-signal' : ''}`}>
+                                    {emoji}{count > 1 && <span className="text-[11px] text-chat-meta">{count}</span>}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Barra de ações (desktop) */}
                             {!msg.isDeleted && !isForwardMode && (
                               <div
                                 ref={menuOpen ? messageMenuRef : null}
                                 onClick={(e) => e.stopPropagation()}
                                 className={`absolute -top-5 z-20 items-center bg-surface border border-line rounded-full shadow-pop overflow-hidden px-0.5 ${isMine ? 'right-1' : 'left-1'} ${menuOpen ? 'flex' : 'hidden md:group-hover:flex'}`}
                               >
+                                <button onClick={() => { setSheetId(msg.id); setActiveMessageMenuId(null); }} className="w-8 h-8 flex items-center justify-center text-ink-2 hover:bg-hover hover:text-ink" title="Reagir, fixar e mais"><Smile className="w-4 h-4" /></button>
                                 <button onClick={() => startReply(msg)} className="w-8 h-8 flex items-center justify-center text-ink-2 hover:bg-hover hover:text-ink" title="Responder"><CornerUpLeft className="w-4 h-4" /></button>
                                 {canEdit && <button onClick={() => startEdit(msg)} className="w-8 h-8 flex items-center justify-center text-ink-2 hover:bg-hover hover:text-ink" title="Editar"><Pencil className="w-4 h-4" /></button>}
                                 {msg.text && <button onClick={() => { navigator.clipboard.writeText(msg.text); setActiveMessageMenuId(null); }} className="w-8 h-8 flex items-center justify-center text-ink-2 hover:bg-hover hover:text-ink" title="Copiar"><Copy className="w-4 h-4" /></button>}
@@ -832,6 +899,22 @@ export default function Chat() {
       )}
 
       {/* Encaminhar para */}
+      {sheetMessage && (
+        <MessageSheet
+          message={sheetMessage}
+          isMine={sheetMessage.senderId === user.id}
+          canEdit={sheetMessage.senderId === user.id && !!sheetMessage.text && Date.now() - sheetMessage.timestamp < 5 * 60 * 1000}
+          myReaction={sheetMessage[`r_${user.id}`]}
+          onClose={() => setSheetId(null)}
+          onReact={(emoji) => react(sheetMessage, emoji)}
+          onReply={() => startReply(sheetMessage)}
+          onForward={() => { setIsForwardMode(true); setSelectedForwardMessages([sheetMessage.id]); }}
+          onPin={() => togglePin(sheetMessage)}
+          onEdit={() => startEdit(sheetMessage)}
+          onDelete={() => handleDeleteMessage(sheetMessage.id)}
+        />
+      )}
+
       {showForwardTargetModal && (
         <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 animate-fade-in" onClick={() => setShowForwardTargetModal(false)}>
           <div className="w-full max-w-md bg-surface rounded-[26px] shadow-pop flex flex-col max-h-[80vh] animate-pop-in" onClick={(e) => e.stopPropagation()}>

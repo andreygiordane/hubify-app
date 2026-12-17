@@ -11,6 +11,7 @@ services:
       - "127.0.0.1:5435:5432"
     volumes:
       - hubify-db-data:/var/lib/postgresql/data
+    restart: always
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d hubify"]
       interval: 5s
@@ -50,7 +51,7 @@ services:
       - TURN_CREDENTIAL=${TURN_CREDENTIAL:-}
       # Notificações push: chaves VAPID e assinaturas dos aparelhos ficam no volume hubify-push
       - PUSH_DIR=/app/push-data
-      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@hubify.local}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@example.com}
     volumes:
       - hubify-push:/app/push-data
     restart: always

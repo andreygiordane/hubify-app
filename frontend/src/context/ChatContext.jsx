@@ -367,7 +367,7 @@ export const ChatProvider = ({ children }) => {
     if (notify.length) {
       const last = notify[notify.length - 1];
       playNotificationSound(last.roomId);
-      if (document.hidden && !(mutedRoomsRef.current || []).includes(last.roomId)) {
+      if ((document.hidden || !document.hasFocus()) && !(mutedRoomsRef.current || []).includes(last.roomId)) {
         const group = groups.find(g => g.id === last.roomId);
         const sender = users.find(u => u.id === last.senderId)?.name || last.senderName || 'Nova mensagem';
         const kind = last.attachment?.type || '';
@@ -1578,7 +1578,7 @@ export const ChatProvider = ({ children }) => {
     startConversation, handleSendMessage,
     handleAcceptGroup, handleDeclineGroup, processingInvites,
     handleCreateGroup, handleCreateMeeting, handleDeleteMeeting, openEditMeeting,
-    handleUpdateProfile, handleUpdateGroup, handleDeleteRoom, handleDeleteMessage, handleEditMessage,
+    handleUpdateProfile, handleUpdateGroup, handleDeleteRoom, handleDeleteMessage, handleEditMessage, updateMessage,
     handleForwardMessages,
     roomWallpapers, handleUpdateRoomWallpaper,
     roomToDelete, setRoomToDelete,

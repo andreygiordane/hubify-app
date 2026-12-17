@@ -193,17 +193,18 @@ export function usePush() {
 // Aviso do sistema para quando o app está aberto mas fora de vista (aba em segundo plano, janela minimizada).
 // Não depende do push nem de internet: é o próprio app que pede ao service worker para mostrar.
 export async function showLocalNotification({ title, body, tag, url = '/', kind = 'message' }) {
-  if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted' || (!document.hidden && document.hasFocus())) return;
   try {
     const reg = await navigator.serviceWorker?.ready;
     if (!reg) return;
-    await reg.showNotification(title || 'Hubify', { body: body || '', tag, renotify: !!tag, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', lang: 'pt-BR', data: { url, kind } });
+    await reg.showNotification(title || 'Hubify', { body: body || '', tag, renotify: !!tag, requireInteraction: kind === 'call', icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', lang: 'pt-BR', data: { url, kind } });
   } catch { /* navegador sem suporte: o som e o selo continuam valendo */ }
 }
 
 // Destinos pedidos de fora do app: clique numa notificação (mensagem do service worker) ou link de abertura (?room= / ?join=)
 export function onNavigateRequest(handler) {
   const handle = (raw) => {
+    window.caches?.open('hubify-nav').then((c) => c.delete('/destino')).catch(() => {});
     try {
       const url = new URL(raw, window.location.origin);
       const room = url.searchParams.get('room');
@@ -217,11 +218,32 @@ export function onNavigateRequest(handler) {
     if (e.data?.type === 'hubify:resubscribe') handler({ kind: 'resubscribe' });
   };
   navigator.serviceWorker?.addEventListener('message', onMessage);
+  // Destino guardado pelo service worker: lido ao abrir e ao voltar para o app
+  const takePending = async () => {
+    try {
+      const cache = await window.caches.open('hubify-nav');
+      const hit = await cache.match('/destino');
+      if (!hit || !(await cache.delete('/destino'))) return; // só quem apagar trata
+      const { url, at } = await hit.json();
+      if (Date.now() - at < 60000) handle(url);
+    } catch { /* sem Cache Storage */ }
+  };
+  // O toque pode ser gravado um instante depois de o app voltar à tela: tenta algumas vezes
+  const resume = () => { if (!document.hidden) [0, 400, 1200, 2500].forEach((ms) => setTimeout(takePending, ms)); };
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('focus', resume);
+  window.addEventListener('pageshow', resume);
+  resume();
   // App aberto pela notificação: o destino vem no endereço; limpa para não repetir ao recarregar
   if (window.location.search) {
     const initial = window.location.href;
     window.history.replaceState(null, '', window.location.pathname);
     setTimeout(() => handle(initial), 0);
   }
-  return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  return () => {
+    navigator.serviceWorker?.removeEventListener('message', onMessage);
+    document.removeEventListener('visibilitychange', resume);
+    window.removeEventListener('focus', resume);
+    window.removeEventListener('pageshow', resume);
+  };
 }

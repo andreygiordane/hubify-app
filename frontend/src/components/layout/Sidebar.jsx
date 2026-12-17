@@ -57,7 +57,7 @@ function RailButton({ active, label, onClick, children, badge }) {
 
 export default function Sidebar({ onOpenSearch }) {
   const { currentUserProfile, userStatus } = useAuth();
-  const { view, setView, showProfileMenu, setShowProfileMenu, selectedChatMobile } = useChat();
+  const { view, setView, showProfileMenu, setShowProfileMenu, selectedChatMobile, activeRoomId } = useChat();
   const items = useNavItems();
 
   return (
@@ -99,7 +99,7 @@ export default function Sidebar({ onOpenSearch }) {
       {/* Barra inferior (celular): flutuante, some ao abrir uma conversa */}
       <nav
         className={`md:hidden fixed bottom-0 inset-x-0 px-3 z-[100] transition-transform duration-200 ${
-          (view === 'chat' && selectedChatMobile) ? 'translate-y-[130%]' : 'translate-y-0'
+          (view === 'chat' && selectedChatMobile && activeRoomId) ? 'translate-y-[130%]' : 'translate-y-0'
         }`}
         style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
       >
