@@ -263,8 +263,8 @@ export default function Chat() {
     const file = e.target.files[0];
     if (!file) return;
 
-    if (file.size > 25 * 1024 * 1024) {
-      alert("O arquivo excede o limite de 25MB.");
+    if (file.size > 7 * 1024 * 1024) {
+      alert("O arquivo excede o limite de 7 MB.");
       return;
     }
 

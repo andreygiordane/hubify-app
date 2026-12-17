@@ -14,7 +14,7 @@ Guia de uso para quem vai utilizar ou avaliar o Hubify. A instalação está no 
 
 - **Conversa direta** entre duas pessoas e **grupos**.
 - Indicação de **digitando**, confirmação de envio e de leitura (a leitura, nas conversas diretas).
-- **Anexos** (imagens e arquivos) e **mensagens de voz**. Envie arquivos pequenos: o limite efetivo do servidor fica em torno de 7 MB.
+- **Anexos** (imagens e arquivos) e **mensagens de voz**. Limite de 7 MB por anexo.
 - **Responder**, **encaminhar**, **copiar**, **reagir** (👍 ❤️ 😂 😮 😢 🙏) e **fixar** mensagens.
 - **Editar** as próprias mensagens nos primeiros 5 minutos e **apagar** as próprias mensagens.
 - **Buscar** dentro da conversa e **selecionar várias** mensagens para encaminhar.
