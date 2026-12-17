@@ -209,7 +209,9 @@ export function onNavigateRequest(handler) {
       const url = new URL(raw, window.location.origin);
       const room = url.searchParams.get('room');
       const join = url.searchParams.get('join');
-      if (join) handler({ kind: 'join', roomId: join, type: url.searchParams.get('type') === 'audio' ? 'audio' : 'video' });
+      const answer = url.searchParams.get('answer');
+      if (answer) handler({ kind: 'answer', callId: answer });
+      else if (join) handler({ kind: 'join', roomId: join, type: url.searchParams.get('type') === 'audio' ? 'audio' : 'video' });
       else if (room) handler({ kind: 'room', roomId: room });
     } catch { /* endereço inválido: ignora */ }
   };

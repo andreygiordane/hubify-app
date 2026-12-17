@@ -370,6 +370,22 @@ const closeCall = (callId) => {
   return call;
 };
 
+// Troca a notificação de "tocando" por "chamada perdida" (some o botão Atender que não vale mais)
+const pushMissed = (call) => push.send(call.to, {
+  kind: 'message', title: clip(call.invite.fromName || 'Chamada', 60), body: 'Chamada perdida',
+  tag: `call:${call.callId}`, url: '/',
+}, { ttl: 3600, urgency: 'high' }).catch(() => {});
+
+// Botão "Recusar" da notificação: chega sem o app aberto. O callId só foi enviado a quem recebe.
+app.post('/push/call-decline', pushJson, (req, res) => {
+  const call = closeCall(req.body?.callId);
+  if (call) {
+    io.to(userRoom(call.from)).emit('call-declined', { callId: call.callId, reason: 'declined' });
+    io.to(userRoom(call.to)).emit('call-cancelled', { callId: call.callId });
+  }
+  res.json({ ok: !!call });
+});
+
 const registerPresence = (socket, uid) => {
   if (!uid || socket.userId === uid) return;
   socket.userId = uid;
@@ -403,6 +419,7 @@ const unregisterPresence = (socket) => {
       if (call.from === uid) {
         closeCall(callId);
         io.to(userRoom(call.to)).emit('call-cancelled', { callId });
+        pushMissed(call);
       }
     }
   }, 5000));
@@ -514,6 +531,7 @@ io.on('connection', (socket) => {
       if (!closeCall(call.callId)) return;
       io.to(userRoom(call.from)).emit('call-missed', { callId: call.callId });
       io.to(userRoom(call.to)).emit('call-cancelled', { callId: call.callId });
+      pushMissed(call);
     }, CALL_RING_MS);
     pendingCalls.set(call.callId, call);
     io.to(userRoom(call.to)).emit('call-incoming', call.invite);
@@ -523,7 +541,9 @@ io.on('connection', (socket) => {
     const ring = () => push.send(call.to, {
       kind: 'call', title: clip(invite.fromName || 'Chamada', 60),
       body: invite.type === 'audio' ? 'Chamada de voz recebida' : 'Chamada de vídeo recebida',
-      tag: `call:${call.callId}`, url: '/', requireInteraction: true,
+      tag: `call:${call.callId}`, url: '/', requireInteraction: true, callId: call.callId,
+      // Botões na própria notificação (Android e desktop; o iOS ignora)
+      actions: [{ action: 'answer', title: 'Atender' }, { action: 'decline', title: 'Recusar' }],
     }, { ttl: 30, urgency: 'high' }).catch(() => {});
     ring();
     [12000, 24000].forEach(ms => setTimeout(() => { if (pendingCalls.get(call.callId) === call) ring(); }, ms));
@@ -581,6 +601,7 @@ io.on('connection', (socket) => {
     if (!call || call.from !== socket.userId) return;
     closeCall(callId);
     io.to(userRoom(call.to)).emit('call-cancelled', { callId });
+    pushMissed(call);
   });
 
   // ---------- Sala da chamada (WebRTC) ----------

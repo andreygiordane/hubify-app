@@ -978,11 +978,13 @@ export const ChatProvider = ({ children }) => {
   // Notificações: abre a conversa/reunião pedida pelo clique num aviso do sistema e mantém a
   // assinatura de push deste aparelho ligada ao usuário atual
   const joinMeetingInviteRef = useRef(null);
+  const [answerCallId, setAnswerCallId] = useState(null); // "Atender" tocado na notificação
   useEffect(() => {
     if (!user?.id) return;
     syncPush(user.id);
     return onNavigateRequest((req) => {
       if (req.kind === 'resubscribe') { syncPush(user.id); return; }
+      if (req.kind === 'answer') { setAnswerCallId(req.callId); return; }
       if (req.kind === 'join') { joinMeetingInviteRef.current?.({ roomId: req.roomId, type: req.type }); return; }
       if (req.kind === 'room' && viewRef.current !== 'room') {
         setActiveRoomId(req.roomId);
@@ -1056,6 +1058,13 @@ export const ChatProvider = ({ children }) => {
     }, 55000);
     return () => clearTimeout(timer);
   }, [isOutgoingCall]);
+
+  // O app pode abrir antes de o convite chegar pelo socket: atende assim que os dois se encontram
+  useEffect(() => {
+    if (!answerCallId || incomingCall?.id !== answerCallId) return;
+    setAnswerCallId(null);
+    handleCallComplete({ video: incomingCall.type === 'video', audio: true });
+  }, [answerCallId, incomingCall]);
 
   const handleCallDecline = async (call) => {
     handledCallsRef.current.add(call.id);
