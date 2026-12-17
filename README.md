@@ -14,7 +14,7 @@ Um app só para a equipe conversar, ligar e se reunir, rodando no seu próprio s
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-4-111111?style=flat-square&logo=socketdotio&logoColor=4ADE80)
 ![WebRTC](https://img.shields.io/badge/WebRTC-P2P-111111?style=flat-square&logo=webrtc&logoColor=4ADE80)
 ![PWA](https://img.shields.io/badge/PWA-instalável-111111?style=flat-square&logo=pwa&logoColor=4ADE80)
-![Licença MIT](https://img.shields.io/badge/licença-MIT-111111?style=flat-square)
+![Licença AGPL-3.0](https://img.shields.io/badge/licença-AGPL--3.0-111111?style=flat-square)
 
 <br />
 
@@ -45,6 +45,8 @@ O Hubify é uma plataforma de comunicação interna. Ele fica instalado em uma m
 Conversas, arquivos e chamadas ficam no seu servidor. O uso do dia a dia (chat, chamadas, reuniões) funciona sem internet; só as notificações push dependem dela.
 
 ## Recursos
+
+O guia completo, com gestos, atalhos e limites, está em **[Funções do Hubify](docs/FUNCIONALIDADES.md)**.
 
 | | |
 |---|---|
@@ -364,7 +366,9 @@ O Hubify foi feito para **redes internas confiáveis**. Antes de usar, saiba que
 
 ## Licença
 
-Distribuído sob a [licença MIT](LICENSE): pode usar, modificar e redistribuir, inclusive comercialmente, mantendo o aviso de direitos autorais.
+Distribuído sob a [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). Você pode usar, estudar, modificar e redistribuir, inclusive comercialmente. Ao distribuir o Hubify, ou ao oferecer uma **versão modificada** para pessoas usarem pela rede, é preciso disponibilizar a elas o código-fonte correspondente sob a mesma licença.
+
+Versões publicadas anteriormente sob a licença MIT continuam disponíveis sob MIT para quem as obteve.
 
 ## Autor
 
